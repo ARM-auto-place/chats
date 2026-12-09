@@ -30,7 +30,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - service-name: chat
+          - service-name: chats
             dockerfile: Dockerfile
 
     permissions:

@@ -21,13 +21,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     mkdir -p /out && \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -buildvcs=false -ldflags="-s -w" \
-    -o /out/chat ./cmd/
+    -o /out/chats ./cmd/
 
 FROM scratch AS runtime
 
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=build /out/chat /usr/local/bin/chat
+COPY --from=build /out/chats /usr/local/bin/chats
 
 USER 65532:65532
 EXPOSE 8086 9094
-ENTRYPOINT ["/usr/local/bin/chat"]
+ENTRYPOINT ["/usr/local/bin/chats"]
