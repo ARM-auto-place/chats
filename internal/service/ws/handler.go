@@ -54,13 +54,13 @@ func handleConnection(conn *websocket.Conn, userID uuid.UUID, hub *Hub, backend 
 	isBot := userID == chatService.BotUserID
 	isAdmin := false
 	if !isBot {
-		var err error
-		isAdmin, err = accessClient.CheckAccess(ctx, userID, chatService.RoleCodeAdmin)
+		role, err := accessClient.GetRole(ctx, userID)
 		if err != nil {
 			hub.logger.Error().Err(err).Str("userID", userID.String()).Str("event", "ws_access_check").Msg("chat ws: access check failed")
 			_ = conn.Close()
 			return
 		}
+		isAdmin = role == chatService.RoleAdmin
 	}
 
 	chatID := uuid.Nil

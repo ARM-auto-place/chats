@@ -6,8 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// AccessClient is implemented by back/access's generated HTTP client
-// (github.com/mbatimel/AMC/access/pkg/client/transport.ClientAccessAPI).
+// AccessClient is implemented by access's generated internal API client.
 type AccessClient interface {
-	CheckAccess(ctx context.Context, userID uuid.UUID, role int) (allowed bool, err error)
+	GetRole(ctx context.Context, userID uuid.UUID) (role string, err error)
 }

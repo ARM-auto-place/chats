@@ -7,10 +7,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
-	"github.com/valyala/fasthttp"
-
 	accessTransport "github.com/ARM-auto-place/access/pkg/client/transport"
 	"github.com/ARM-auto-place/chats/internal/client"
 	"github.com/ARM-auto-place/chats/internal/config"
@@ -19,6 +15,9 @@ import (
 	postgres "github.com/ARM-auto-place/chats/internal/storage/postgres"
 	transportHttp "github.com/ARM-auto-place/chats/internal/transport/http"
 	"github.com/ARM-auto-place/chats/internal/transport/jsonRPC/externalapi"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+	"github.com/valyala/fasthttp"
 )
 
 const (
@@ -41,11 +40,11 @@ func main() {
 	defer pool.Close()
 
 	postgresStorage := postgres.New(pool)
-	accessClient := accessTransport.NewClientAccessAPI(cfg.AccessURL)
+	accessAPI := accessTransport.New(cfg.AccessURL).InternalAPI()
 
 	ws.Configure(cfg.WS)
-	hub := ws.NewHub(accessClient, log.Logger)
-	svc := chatService.New(log.Logger, postgresStorage, accessClient, hub)
+	hub := ws.NewHub(accessAPI, log.Logger)
+	svc := chatService.New(log.Logger, postgresStorage, accessAPI, hub)
 	if cfg.AssistantURL != "" {
 		svc.WithAssistant(client.NewClient(cfg.AssistantURL, cfg.AssistantTimeout), cfg.AssistantTimeout)
 	} else {
@@ -64,7 +63,7 @@ func main() {
 	app := externalapi.New(log.Logger,
 		externalapi.ChatAPI(externalapi.NewChatAPI(svc)),
 	).WithLog().WithMetrics()
-	ws.RegisterRoute(app.Fiber(), hub, svc, accessClient)
+	ws.RegisterRoute(app.Fiber(), hub, svc, accessAPI)
 
 	server := &fasthttp.Server{Handler: app.Fiber().Handler()}
 	healthServer := transportHttp.NewHealthServer()

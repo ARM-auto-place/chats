@@ -1,0 +1,10 @@
+version: "2"
+
+linters:
+  exclusions:
+    paths:
+      - migrations
+      - generated
+      - vendor
+      - 'internal/transport/.*'
+      - 'pkg/client/.*'

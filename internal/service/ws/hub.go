@@ -287,8 +287,8 @@ func (h *Hub) allowed(ctx context.Context, c *Client, chatID uuid.UUID, event st
 	}
 	ctx, cancel := context.WithTimeout(ctx, accessCheckTimeout)
 	defer cancel()
-	ok, err := h.accessClient.CheckAccess(ctx, c.UserID, chatService.RoleCodeAdmin)
-	if err != nil || !ok {
+	ok, err := h.accessClient.GetRole(ctx, c.UserID)
+	if err != nil || ok != chatService.RoleAdmin {
 		h.logger.Warn().Err(err).Str("chatID", chatID.String()).Str("userID", c.UserID.String()).Str("event", "ws_access_revoked").Str("sourceEvent", event).Msg("dropping unauthorized chat subscriber")
 		c.close("access_revoked")
 		return false

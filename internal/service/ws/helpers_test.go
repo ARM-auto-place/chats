@@ -87,11 +87,11 @@ func (f *fakeBackend) MarkChatRead(context.Context, uuid.UUID, uuid.UUID) (time.
 }
 
 type fakeAccess struct {
-	allow bool
+	allow string
 	err   error
 }
 
-func (f fakeAccess) CheckAccess(context.Context, uuid.UUID, int) (bool, error) {
+func (f fakeAccess) GetRole(context.Context, uuid.UUID) (string, error) {
 	return f.allow, f.err
 }
 
@@ -100,7 +100,7 @@ func startHub(t *testing.T, access *fakeAccess) *Hub {
 	t.Helper()
 	var hub *Hub
 	if access != nil {
-		hub = NewHub(*access, zerolog.Nop())
+		hub = NewHub(access, zerolog.Nop())
 	} else {
 		hub = NewHub(nil, zerolog.Nop())
 	}

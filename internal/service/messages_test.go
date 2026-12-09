@@ -173,7 +173,7 @@ func TestMarkChatRead_AdminUsesParticipantUpsert(t *testing.T) {
 func TestMarkChatRead_Bot(t *testing.T) {
 	chatID := uuid.New()
 	storage := &fakeStorage{chat: models.ChatRow{ID: chatID, UserID: uuid.New()}, chatFound: true}
-	// fakeAccess.err forces CheckAccess to fail if it is ever invoked - this
+	// fakeAccess.err forces GetRole to fail if it is ever invoked - this
 	// proves MarkChatRead short-circuits on BotUserID before calling isAdmin,
 	// mirroring SendMessage's bot-check-before-isAdmin pattern.
 	svc := New(zerolog.Nop(), storage, fakeAccess{err: errors.New("access service should not be called for the bot")}, nil)

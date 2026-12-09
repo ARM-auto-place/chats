@@ -106,8 +106,11 @@ type fakeAccess struct {
 	err   error
 }
 
-func (f fakeAccess) CheckAccess(context.Context, uuid.UUID, int) (bool, error) {
-	return f.allow, f.err
+func (f fakeAccess) GetRole(context.Context, uuid.UUID) (string, error) {
+	if f.allow {
+		return "admin", f.err
+	}
+	return "", f.err
 }
 
 func TestGetOrCreateSupportChat_ReturnsMappedChat(t *testing.T) {

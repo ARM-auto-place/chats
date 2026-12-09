@@ -156,7 +156,7 @@ func TestHub_EvictIdleReplay_KeepsSeq(t *testing.T) {
 func TestHub_BroadcastDropsRevokedAdmin(t *testing.T) {
 	chatID := uuid.New()
 	conn := &fakeConn{}
-	hub := startHub(t, &fakeAccess{allow: false})
+	hub := startHub(t, &fakeAccess{allow: "asds"})
 	admin := newTestClient(hub, conn, nil, true, uuid.Nil)
 	register(t, hub, admin, chatID)
 

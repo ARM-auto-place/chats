@@ -5,12 +5,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/rs/zerolog"
-
 	"github.com/ARM-auto-place/chats/internal/client"
 	customErrors "github.com/ARM-auto-place/chats/internal/errors"
 	"github.com/ARM-auto-place/chats/internal/storage/postgres"
+	"github.com/google/uuid"
+	"github.com/rs/zerolog"
 )
 
 const (
@@ -61,12 +60,13 @@ func (s *service) WithAssistant(a client.Assistant, timeout time.Duration) *serv
 }
 
 func (s *service) isAdmin(ctx context.Context, userID uuid.UUID) (bool, error) {
-	allowed, err := s.accessClient.CheckAccess(ctx, userID, RoleCodeAdmin)
+	allowed, err := s.accessClient.GetRole(ctx, userID)
 	if err != nil {
 		s.logger.Error().Err(err).Str("userID", userID.String()).Str("event", "admin_access_check").Msg("chat access check failed")
 		return false, customErrors.InternalServerError().SetOuterError(err)
 	}
-	return allowed, nil
+
+	return allowed == RoleAdmin, nil
 }
 
 func (s *service) checkAdminAccess(ctx context.Context, userID uuid.UUID) error {
