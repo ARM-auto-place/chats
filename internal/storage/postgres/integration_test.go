@@ -10,20 +10,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ARM-auto-place/chats/internal/models"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v4/pgxpool"
 )
 
 func TestInsertMessage_ConcurrentDuplicateCreatesOneRow(t *testing.T) {
 	pool := testPool(t)
-	defer pool.Close()
+
 	ctx := context.Background()
 	storage := New(pool)
-	ownerID := mustInsertTestUser(t, pool)
-	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM chats WHERE owner_user_id = $1`, ownerID)
-		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ownerID)
-	})
+	ownerID := newOwner(t, pool)
 	chat, err := storage.GetOrCreateChatByOwner(ctx, ownerID)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +56,7 @@ func TestInsertMessage_ConcurrentDuplicateCreatesOneRow(t *testing.T) {
 		}
 	}
 	var rowCount int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM messages WHERE chat_id=$1 AND sender_id=$2 AND client_msg_id=$3`, chat.ID, ownerID, clientMsgID).Scan(&rowCount); err != nil {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM chats.support_history WHERE chat_id=$1 AND sender_id=$2 AND client_msg_id=$3`, chat.ID, ownerID, clientMsgID).Scan(&rowCount); err != nil {
 		t.Fatal(err)
 	}
 	if createdCount != 1 || rowCount != 1 {
@@ -69,15 +66,11 @@ func TestInsertMessage_ConcurrentDuplicateCreatesOneRow(t *testing.T) {
 
 func TestInsertMessage_ConcurrentAdminTakeoverPreventsLaterBotSave(t *testing.T) {
 	pool := testPool(t)
-	defer pool.Close()
+
 	ctx := context.Background()
 	storage := New(pool)
-	ownerID := mustInsertTestUser(t, pool)
-	adminID := mustInsertTestUser(t, pool)
-	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM chats WHERE owner_user_id = $1`, ownerID)
-		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id IN ($1, $2)`, ownerID, adminID)
-	})
+	ownerID := newOwner(t, pool)
+	adminID := uuid.New()
 	chat, err := storage.GetOrCreateChatByOwner(ctx, ownerID)
 	if err != nil {
 		t.Fatal(err)
@@ -111,15 +104,11 @@ func TestInsertMessage_ConcurrentAdminTakeoverPreventsLaterBotSave(t *testing.T)
 
 func TestInsertMessage_IdempotencyParticipantAndBotTakeover(t *testing.T) {
 	pool := testPool(t)
-	defer pool.Close()
+
 	ctx := context.Background()
 	storage := New(pool)
-	ownerID := mustInsertTestUser(t, pool)
-	adminID := mustInsertTestUser(t, pool)
-	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM chats WHERE owner_user_id = $1`, ownerID)
-		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id IN ($1, $2)`, ownerID, adminID)
-	})
+	ownerID := newOwner(t, pool)
+	adminID := uuid.New()
 	chat, err := storage.GetOrCreateChatByOwner(ctx, ownerID)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +123,7 @@ func TestInsertMessage_IdempotencyParticipantAndBotTakeover(t *testing.T) {
 		t.Fatalf("duplicate insert: first=%s second=%s created=%v err=%v", first.ID, second.ID, created, err)
 	}
 	var participants int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM chat_participants WHERE chat_id=$1 AND user_id=$2`, chat.ID, adminID).Scan(&participants); err != nil || participants != 1 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM chats.support_participants WHERE chat_id=$1 AND user_id=$2`, chat.ID, adminID).Scan(&participants); err != nil || participants != 1 {
 		t.Fatalf("participant was not created exactly once: count=%d err=%v", participants, err)
 	}
 	reloaded, _, err := storage.GetChatByID(ctx, chat.ID)
@@ -149,14 +138,10 @@ func TestInsertMessage_IdempotencyParticipantAndBotTakeover(t *testing.T) {
 
 func TestListMessages_CompositeCursorDoesNotSkipEqualTimestamps(t *testing.T) {
 	pool := testPool(t)
-	defer pool.Close()
+
 	ctx := context.Background()
 	storage := New(pool)
-	ownerID := mustInsertTestUser(t, pool)
-	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM chats WHERE owner_user_id = $1`, ownerID)
-		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ownerID)
-	})
+	ownerID := newOwner(t, pool)
 	chat, err := storage.GetOrCreateChatByOwner(ctx, ownerID)
 	if err != nil {
 		t.Fatal(err)
@@ -168,14 +153,14 @@ func TestListMessages_CompositeCursorDoesNotSkipEqualTimestamps(t *testing.T) {
 		}
 	}
 	fixed := time.Now().UTC().Truncate(time.Second)
-	if _, err = pool.Exec(ctx, `UPDATE messages SET sent_at=$2 WHERE chat_id=$1`, chat.ID, fixed); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE chats.messages_support SET sent_at=$2 WHERE id IN (SELECT id FROM chats.support_history WHERE chat_id=$1)`, chat.ID, fixed); err != nil {
 		t.Fatal(err)
 	}
 	first, hasNext, err := storage.ListMessages(ctx, chat.ID, nil, 2)
 	if err != nil || !hasNext || len(first) != 2 {
 		t.Fatalf("first page: len=%d hasNext=%v err=%v", len(first), hasNext, err)
 	}
-	cursor := &MessageCursor{SentAt: first[1].SentAt, ID: first[1].ID, HasID: true}
+	cursor := &models.MessageCursor{SentAt: first[1].SentAt, ID: first[1].ID, HasID: true}
 	second, hasNext, err := storage.ListMessages(ctx, chat.ID, cursor, 2)
 	if err != nil || hasNext || len(second) != 1 || second[0].ID == first[0].ID || second[0].ID == first[1].ID {
 		t.Fatalf("second page: messages=%+v hasNext=%v err=%v", second, hasNext, err)
@@ -186,39 +171,40 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
-		dsn = "host=localhost port=5432 dbname=AMC sslmode=disable user=mbatimel password=mbatimel"
+		t.Skip("set TEST_DATABASE_URL to an isolated migrated chats database")
 	}
 	pool, err := pgxpool.Connect(context.Background(), dsn)
 	if err != nil {
-		t.Skipf("postgres not reachable, skipping integration test: %v", err)
+		t.Fatal(err)
 	}
+	t.Cleanup(pool.Close)
 	return pool
 }
 
-func mustInsertTestUser(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
+func newOwner(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 	t.Helper()
-	var id uuid.UUID
-	err := pool.QueryRow(context.Background(),
-		`INSERT INTO users (email, name, surename) VALUES ($1, 'Test', 'User') RETURNING id`,
-		uuid.NewString()+"@test.local",
-	).Scan(&id)
-	if err != nil {
-		t.Fatalf("insert test user: %v", err)
-	}
+	id := uuid.New()
+	t.Cleanup(func() {
+		ctx := context.Background()
+		for _, query := range []string{
+			`DELETE FROM chats.messages_support WHERE id IN (SELECT id FROM chats.support_history WHERE chat_id IN (SELECT id FROM chats.support_chat WHERE user_id = $1))`,
+			`DELETE FROM chats.support_chat WHERE user_id = $1`,
+		} {
+			if _, err := pool.Exec(ctx, query, id); err != nil {
+				t.Error(err)
+			}
+		}
+	})
 	return id
 }
 
 func TestGetOrCreateChatByOwner_Idempotent(t *testing.T) {
 	pool := testPool(t)
-	defer pool.Close()
+
 	ctx := context.Background()
 	storage := New(pool)
 
-	ownerID := mustInsertTestUser(t, pool)
-	t.Cleanup(func() {
-		pool.Exec(ctx, `DELETE FROM chats WHERE owner_user_id = $1`, ownerID)
-		pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ownerID)
-	})
+	ownerID := newOwner(t, pool)
 
 	first, err := storage.GetOrCreateChatByOwner(ctx, ownerID)
 	if err != nil {
@@ -240,7 +226,7 @@ func TestGetOrCreateChatByOwner_Idempotent(t *testing.T) {
 
 func TestGetChatByID_NotFound(t *testing.T) {
 	pool := testPool(t)
-	defer pool.Close()
+
 	ctx := context.Background()
 	storage := New(pool)
 
@@ -255,15 +241,11 @@ func TestGetChatByID_NotFound(t *testing.T) {
 
 func TestSetBotActive_And_MarkUserRead(t *testing.T) {
 	pool := testPool(t)
-	defer pool.Close()
+
 	ctx := context.Background()
 	storage := New(pool)
 
-	ownerID := mustInsertTestUser(t, pool)
-	t.Cleanup(func() {
-		pool.Exec(ctx, `DELETE FROM chats WHERE owner_user_id = $1`, ownerID)
-		pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ownerID)
-	})
+	ownerID := newOwner(t, pool)
 
 	chat, err := storage.GetOrCreateChatByOwner(ctx, ownerID)
 	if err != nil {
@@ -284,23 +266,18 @@ func TestSetBotActive_And_MarkUserRead(t *testing.T) {
 	if reloaded.BotActive {
 		t.Fatalf("expected bot_active = false")
 	}
-	if reloaded.OwnerLastReadAt == nil || time.Since(*reloaded.OwnerLastReadAt) > time.Minute {
-		t.Fatalf("expected owner_last_read_at to be set to roughly now, got %v", reloaded.OwnerLastReadAt)
+	if reloaded.LastReadAt == nil || time.Since(*reloaded.LastReadAt) > time.Minute {
+		t.Fatalf("expected last_read_at to be set to roughly now, got %v", reloaded.LastReadAt)
 	}
 }
 
 func TestInsertMessage_StampsDialogStartedOnce(t *testing.T) {
 	pool := testPool(t)
-	defer pool.Close()
+
 	ctx := context.Background()
 	storage := New(pool)
 
-	ownerID := mustInsertTestUser(t, pool)
-	t.Cleanup(func() {
-		pool.Exec(ctx, `DELETE FROM messages WHERE chat_id IN (SELECT id FROM chats WHERE owner_user_id = $1)`, ownerID)
-		pool.Exec(ctx, `DELETE FROM chats WHERE owner_user_id = $1`, ownerID)
-		pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ownerID)
-	})
+	ownerID := newOwner(t, pool)
 
 	chat, err := storage.GetOrCreateChatByOwner(ctx, ownerID)
 	if err != nil {
@@ -332,16 +309,11 @@ func TestInsertMessage_StampsDialogStartedOnce(t *testing.T) {
 
 func TestCleanupExpiredDialogs(t *testing.T) {
 	pool := testPool(t)
-	defer pool.Close()
+
 	ctx := context.Background()
 	storage := New(pool)
 
-	ownerID := mustInsertTestUser(t, pool)
-	t.Cleanup(func() {
-		pool.Exec(ctx, `DELETE FROM messages WHERE chat_id IN (SELECT id FROM chats WHERE owner_user_id = $1)`, ownerID)
-		pool.Exec(ctx, `DELETE FROM chats WHERE owner_user_id = $1`, ownerID)
-		pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ownerID)
-	})
+	ownerID := newOwner(t, pool)
 
 	chat, err := storage.GetOrCreateChatByOwner(ctx, ownerID)
 	if err != nil {
@@ -351,7 +323,7 @@ func TestCleanupExpiredDialogs(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	// Force the dialog to look 25h old so cleanup picks it up.
-	if _, err = pool.Exec(ctx, `UPDATE chats SET dialog_started_at = now() - INTERVAL '25 hours' WHERE id = $1`, chat.ID); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE chats.support_chat SET dialog_started_at = now() - INTERVAL '25 hours' WHERE id = $1`, chat.ID); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if err = storage.SetBotActive(ctx, chat.ID, false); err != nil {

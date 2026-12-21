@@ -1,1 +1,1 @@
-SELECT bot_active FROM chats WHERE id = $1 FOR UPDATE;
+SELECT bot_active FROM chats.support_chat WHERE id = $1 FOR UPDATE;

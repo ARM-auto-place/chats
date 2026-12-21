@@ -46,9 +46,6 @@ var SqlInsertChatParticipants string
 //go:embed sql/insert_messages.sql
 var SqlInsertMessages string
 
-//go:embed sql/insert_messages_system.sql
-var SqlInsertMessagesSystem string
-
 //go:embed sql/update_dialog_started.sql
 var SqlUpdateDialogStarted string
 

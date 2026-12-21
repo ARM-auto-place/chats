@@ -248,7 +248,7 @@ func (c *Client) dispatch(in models.WSIncoming) {
 	switch in.Type {
 	case models.WSTypePing:
 		c.sendJSON(models.WSOutgoing{Type: models.WSTypePong})
-	case models.WSTypeSendMessage:
+	case models.WSTypeSendMessage, "sendNessage": // Accept older clients.
 		c.handleSendMessage(in)
 	case models.WSTypeRead:
 		c.handleRead(in)

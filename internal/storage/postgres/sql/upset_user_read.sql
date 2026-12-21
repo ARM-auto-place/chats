@@ -1,1 +1,1 @@
-UPDATE chats SET owner_last_read_at = now() WHERE id = $1;
+UPDATE chats.support_chat SET last_read_at = now() WHERE id = $1;

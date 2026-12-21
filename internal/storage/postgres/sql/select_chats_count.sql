@@ -1,1 +1,1 @@
-SELECT count(*) FROM chats;
+SELECT count(*) FROM chats.support_chat;

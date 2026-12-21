@@ -10,7 +10,7 @@ import (
 type WSIncomingType string
 
 const (
-	WSTypeSendMessage WSIncomingType = "sendNessage"
+	WSTypeSendMessage WSIncomingType = "sendMessage"
 	WSTypeRead        WSIncomingType = "read"
 	WSTypePing        WSIncomingType = "ping"
 	// WSTypeReplay asks the server to resend every chat frame with seq >

@@ -73,7 +73,7 @@ func (s *storage) InsertMessage(
 	}
 
 	var message models.MessageRow
-	if err = tx.QueryRow(ctx, SqlInsertMessages, chatID, senderID, clientMsgID, text).Scan(
+	if err = tx.QueryRow(ctx, SqlInsertMessages, chatID, senderID, clientMsgID, text, false).Scan(
 		&message.ID, &message.ChatID, &message.SenderID, &message.Text, &message.SentAt, &message.IsSystem,
 	); err != nil {
 		return models.MessageRow{}, false, fmt.Errorf("insert message: %w", err)
@@ -104,7 +104,7 @@ func (s *storage) InsertSystemMessage(ctx context.Context, chatID uuid.UUID, sen
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var message models.MessageRow
-	if err = tx.QueryRow(ctx, SqlInsertMessagesSystem, chatID, senderID, uuid.New(), text).Scan(
+	if err = tx.QueryRow(ctx, SqlInsertMessages, chatID, senderID, uuid.New(), text, true).Scan(
 		&message.ID, &message.ChatID, &message.SenderID, &message.Text, &message.SentAt, &message.IsSystem,
 	); err != nil {
 		return models.MessageRow{}, fmt.Errorf("insert system message: %w", err)
